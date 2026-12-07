@@ -39,7 +39,8 @@ dialog{width:100%;max-width:600px;max-height:94vh;border:0;border-radius:16px 16
 <label>Votre nom (facultatif, indiqué dans les saisies)</label><input id="sNom" placeholder="ex. J. Martin">
 <h3>Mémoire du téléphone</h3><div class="hint" id="memSt"></div>
 <h3>Listes de suggestions</h3><div class="hint" id="snapSt"></div>
-<label>Importer le fichier <b>d3e_mobile_donnees.json</b> (généré au bureau par « 📱 Mobile ») pour avoir clients, familles, marques… proposés comme au bureau</label><input type="file" id="fSnap" accept=".json,.txt,application/json">
+<label>Importer le fichier <b>d3e_mobile_donnees.json</b> (généré au bureau par « 📱 Mobile ») pour avoir clients, familles, marques… proposés comme au bureau</label><input type="file" id="fSnap">
+<label>… ou collez ici le contenu du fichier (si le choix du fichier ne fonctionne pas)</label><textarea id="sTxt" rows="3" placeholder="Collez le texte copié depuis le bureau"></textarea><button id="bTxt" class="w" style="margin-top:6px">Importer le texte collé</button>
 <h3>À propos</h3><div class="info">Cette page ne contient <b>aucune donnée de l’entreprise</b> et ne montre aucune affaire : elle ne sert qu’à saisir. Les listes importées et vos saisies sont mémorisées sur ce téléphone seulement. Les saisies partent par mail (feuille de partage ou messagerie) et sont importées au bureau dans le suivi des réparations (bouton « 📱 Mobile »).</div>
 <button id="bWipe" class="d w">🗑 Effacer les données de ce téléphone</button></main>
 
@@ -51,8 +52,12 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),nk=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const ISO=/^\d{4}-\d{2}-\d{2}$/,fr=d=>ISO.test(d||'')?d.split('-').reverse().join('/'):(d||'');
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>isoD(new Date());
+const CP1252={0x20AC:0x80,0x201A:0x82,0x0192:0x83,0x201E:0x84,0x2026:0x85,0x2020:0x86,0x2021:0x87,0x02C6:0x88,0x2030:0x89,0x0160:0x8A,0x2039:0x8B,0x0152:0x8C,0x017D:0x8E,0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x02DC:0x98,0x2122:0x99,0x0161:0x9A,0x203A:0x9B,0x0153:0x9C,0x017E:0x9E,0x0178:0x9F};
+// répare un texte « mal décodé » (Ã© au lieu de é) : octets UTF-8 lus comme Windows-1252 / Latin-1
+function unmoji(s){if(typeof s!=='string'||!/[ÃÂâð]/.test(s))return s;const b=[];for(const ch of s){const c=ch.codePointAt(0);if(c<256)b.push(c);else if(CP1252[c]!==undefined)b.push(CP1252[c]);else return s}try{return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(b))}catch{return s}}
+const deepFix=o=>typeof o==='string'?unmoji(o):Array.isArray(o)?o.map(deepFix):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,deepFix(v)])):o;
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{alert('Mémoire du téléphone pleine ou indisponible : envoyez vos saisies pour libérer de la place.');return false}}};
-let SNAP=LS.get('d3e_snap',null),SET=LS.get('d3e_set',{mail:'',nom:''}),OUT=LS.get('d3e_out',[]),NEWPH=[],UPH=[],CUR=null,FILTER='open',MEM={};
+let SNAP=deepFix(LS.get('d3e_snap',null)),SET=LS.get('d3e_set',{mail:'',nom:''}),OUT=LS.get('d3e_out',[]).map(o=>({...o,affaire:o.affaire?deepFix(o.affaire):o.affaire,label:unmoji(o.label)})),NEWPH=[],UPH=[],CUR=null,FILTER='open',MEM={};
 // ---- jours ouvrés (délai par défaut) ----
 function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(y,mo-1,da)}
 function isOff(d){const w=d.getDay();if(w===0||w===6)return true;if(['01-01','05-01','05-08','07-14','08-15','11-01','11-11','12-25'].includes(isoD(d).slice(5)))return true;const e=easter(d.getFullYear());return[1,39,50].some(n=>{const x=new Date(e);x.setDate(e.getDate()+n);return isoD(x)===isoD(d)})}
@@ -109,7 +114,7 @@ $('outList').onclick=e=>{const s=e.target.closest('[data-s]'),x=e.target.closest
 $('histList').onclick=e=>{const r=e.target.closest('[data-re]'),x=e.target.closest('[data-x]');if(r)reuse(r.dataset.re);if(x&&confirm('Supprimer cette ligne de l’historique ?')){OUT=OUT.filter(o=>o.id!==x.dataset.x);LS.set('d3e_out',OUT);drawOut()}if(e.target.id==='bClrH'&&confirm('Vider tout l’historique des envois ?')){OUT=OUT.filter(o=>!o.sent);LS.set('d3e_out',OUT);drawOut()}};
 $('bSendAll').onclick=()=>send(OUT.filter(o=>!o.sent));
 const toBlob=d=>{const [h,b]=d.split(','),m=/:(.*?);/.exec(h)[1],bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:m})};
-const payload=o=>({type:o.type,version:1,id:o.id,cree:o.cree,auteur:o.auteur||'',...(o.type==='d3e-saisie'?{affaire:o.affaire}:{num:o.num,statut:o.statut,note:o.note,date:o.date}),photos:o.photos.map((_,i)=>o.id+'_'+(i+1)+'.jpg')});
+const payload=o=>({type:o.type,version:1,id:o.id,cree:o.cree,auteur:o.auteur||'',...(o.type==='d3e-saisie'?{affaire:deepFix(o.affaire)}:{num:o.num,statut:o.statut,note:o.note,date:o.date}),photos:o.photos.map((_,i)=>o.id+'_'+(i+1)+'.jpg')});
 function askSent(items){let done=0;const ask=()=>{if(done)return;done=1;document.removeEventListener('visibilitychange',vis);setTimeout(()=>{if(confirm('Le mail a-t-il bien été envoyé ?\nOK = oui, il passe dans l’historique des envois.'))mark(items)},300)},vis=()=>{if(!document.hidden)ask()};document.addEventListener('visibilitychange',vis);setTimeout(()=>{if(!document.hidden)ask()},4000)}
 async function send(items){if(!items.length)return;
  if(!items.some(o=>o.photos.length)&&SET.mail){const body='Saisie mobile D3E ('+items.length+') — à importer dans le suivi des réparations (📱 Mobile → Importer → coller ce texte).\n\n'+JSON.stringify(items.map(payload));
@@ -127,9 +132,11 @@ function mark(items){items.forEach(o=>{o.sent=true;o.nph=o.photos.length;o.photo
 function memInfo(){let n=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=k.length+localStorage.getItem(k).length}}catch{}return Math.round(n*2/1024)}
 function drawSet(){$('memSt').innerHTML='Occupé : <b>'+memInfo()+' Ko</b> sur environ 5 000 Ko disponibles ('+OUT.filter(o=>o.sent).length+' envoi(s) dans l’historique, texte seulement). <br>Sur iPhone, Safari peut effacer les données d’un site peu utilisé : <b>ajoutez la page à l’écran d’accueil</b> (Partager → Sur l’écran d’accueil) pour les garder.';$('sMail').value=SET.mail||(SNAP&&SNAP.settings&&SNAP.settings.mailTo)||'';$('sNom').value=SET.nom||'';$('snapSt').textContent=SNAP?'Listes du '+fr(SNAP.date)+' : '+((SNAP.listes||{}).clients||[]).length+' clients, '+((SNAP.listes||{}).familles||[]).length+' familles, '+((SNAP.listes||{}).marques||[]).length+' marques, '+((SNAP.listes||{}).fournisseurs||[]).length+' fournisseurs.':'Aucune liste importée : la saisie reste possible, sans suggestions.'}
 $('sMail').onchange=$('sNom').onchange=()=>{SET={...SET,mail:$('sMail').value.trim(),nom:$('sNom').value.trim()};LS.set('d3e_set',SET)};
-$('fSnap').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());if(j.type!=='d3e-snapshot')throw Error('ce n’est pas le fichier de données D3E');SNAP=j;LS.set('d3e_snap',j);init();drawSet();toast('✔ Données importées')}catch(x){alert('Import impossible : '+x.message)}};
+function loadSnap(txt){try{const j=deepFix(JSON.parse(unmoji(txt)));if(j.type!=='d3e-snapshot')throw Error('ce n’est pas le fichier de listes D3E');SNAP=j;LS.set('d3e_snap',j);init();drawSet();toast('✔ Listes importées');return true}catch(x){alert('Import impossible : '+x.message);return false}}
+$('fSnap').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)loadSnap(await f.text())};
+$('bTxt').onclick=()=>{const t=$('sTxt').value.trim();if(t&&loadSnap(t))$('sTxt').value=''};
 $('bWipe').onclick=()=>{if(confirm('Effacer toutes les données et saisies de ce téléphone ?')){try{localStorage.clear()}catch{}SNAP=null;OUT=[];SET={mail:'',nom:''};init();drawSet()}};
 function toast(t){let e=$('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#29235c;color:#fff;padding:9px 16px;border-radius:10px;z-index:99;font-size:14px';document.body.append(e)}e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3000)}
 function init(){$('snapInfo').textContent=SNAP?'listes du '+fr(SNAP.date):'sans listes';buildForm();badge()}
-init();
+if(SNAP)LS.set('d3e_snap',SNAP);init();
 </script></body></html>
