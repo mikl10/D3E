@@ -27,7 +27,7 @@ dialog{width:100%;max-width:600px;max-height:94vh;border:0;border-radius:16px 16
 
 <main id="v_list" hidden><button id="bOD" class="p w" style="margin-bottom:6px">📂 Mettre à jour depuis OneDrive</button><input type="file" id="fOD" accept="application/json,.json" hidden><div id="odHint" class="info" hidden></div><div class="syncbar"><span id="syncSt" class="hint"></span></div>
 <input id="lq" type="search" placeholder="Rechercher : client, n°, matériel, n° de série, note…"><div class="chips" id="lchips"></div><div id="llist"></div></main>
-<dialog id="tst"><div id="tstBody"></div></dialog>
+<main id="v_test" hidden><div id="tst"><div id="tstBody"></div></div></main>
 <dialog id="det"><div id="detBody"></div><button id="detX" class="w" style="margin-top:10px">Fermer</button></dialog>
 <main id="v_new" hidden><h2>➕ Nouvelle affaire</h2><div id="noSnap" class="info" hidden>Pas encore de listes de suggestions : touchez « 📂 Mettre à jour depuis OneDrive » dans l’onglet 📋 En cours.</div><div class="hint">Un seul bouton pour l’envoyer par mail ; un historique des envois reste sur le téléphone. Le numéro d’affaire est attribué à l’import au bureau.</div>
 <div id="frm"></div>
@@ -78,7 +78,8 @@ const stCol=c=>(ST().find(x=>x[0]===c)||[])[2]||'#999',stLab=c=>(ST().find(x=>x[
 const pill=c=>c?`<span class="pill" style="--c0:${stCol(c)};--cd:color-mix(in srgb,${stCol(c)} 70%,#000)"><i></i>${esc(stLab(c))}</span>`:'';
 // ---- navigation ----
 let CURV='new';
-function show(v){CURV=v;LS.set('d3e_view',v);['list','new','out','tools','set'].forEach(x=>{$('v_'+x).hidden=x!==v});if(v==='list')drawList();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='out')drawOut();if(v==='set')drawSet();window.scrollTo(0,0)}
+let CURV0='';
+function show(v){CURV=v;LS.set('d3e_view',v==='test'?'tools':v);if(CURV0==='test'&&v!=='test')tLeave();CURV0=v;['list','new','out','tools','set','test'].forEach(x=>{$('v_'+x).hidden=x!==v});if(v==='list')drawList();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='out')drawOut();if(v==='set')drawSet();window.scrollTo(0,0)}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
 // ---- photos ----
 function shrink(file,max=1400,q=.72){return new Promise(ok=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{const r=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q))};i.onerror=()=>ok(null);i.src=u})}
@@ -155,7 +156,7 @@ function memInfo(){let n=0;try{for(let i=0;i<localStorage.length;i++){const k=lo
 // adresse de la page (sans paramètres) et partage du lien
 // ===== Mise à jour de la page : l'icône de l'écran d'accueil garde parfois une ancienne version en mémoire =====
 // APP_V change à chaque publication ; la page relit sa propre adresse sur internet (sans cache) et propose de se recharger si la version a changé
-const APP_V='2026-12-12a';
+const APP_V='2026-12-12b';
 function reloadFresh(){location.replace(PG_URL+'?v='+Date.now())}
 async function chkUpd(){if(!/^https?:/.test(location.href)||!navigator.onLine||Date.now()-(chkUpd.at||0)<60000)return;chkUpd.at=Date.now();
  try{const t=await(await fetch(PG_URL+'?chk='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const APP_V='([^']+)'/);if(!m||m[1]===APP_V)return;
@@ -210,7 +211,10 @@ function testEval(T){const bal=g=>{const v=TK[g].map(k=>tOhm(T,g,k));if(v.some(x
  const i=T.iso||{},mn={'250':.25,'500':.5,'1000':1}[i.tension]||0,iv=TK.iso.map(k=>[k.toUpperCase(),tOhm(T,'iso',k)/1e6]).filter(x=>isFinite(x[1]));
  let iso=null;if(iv.length&&mn){const bad=iv.filter(x=>x[1]<mn);iso=bad.length?{c:'ko',t:'⛔ isolement trop faible : '+bad.map(x=>x[0]).join(', ')+' < '+String(mn).replace('.',',')+' MΩ (essai '+i.tension+' V)'}:{c:'ok',t:'✓ conforme NF C 15-100 (≥ '+String(mn).replace('.',',')+' MΩ sous '+i.tension+' V)'}}
  return{r:bal('r'),iso,ohm:bal('ohm')}}
-let TST=null,TPH=[];
+let TST=null,TPH=[],TST_BACK='list',TST_OK=true;
+// on quitte la fiche par la barre du bas : elle est gardée dans « À envoyer » (si quelque chose a été saisi)
+function tLeave(){if(TST_OK||!TST)return;TST_OK=true;const T=tRead();if(!['r','iso','ohm'].some(g=>Object.entries(T[g]||{}).some(([k,v])=>k!=='tension'&&!/U$/.test(k)&&v))&&!T.rem&&!TPH.length)return;const it=tStore(true);if(it)toast('🧪 Fiche de test gardée dans « À envoyer » (✏️ Modifier pour la reprendre)',4000)}
+function tClose(to){TST_OK=true;show(to||TST_BACK||'list')}
 function openTest(a,item){const prev=item||(a&&OUT.find(o=>o.type==='d3e-test'&&o.num===a.num&&!o.sent)),sent=a&&OUT.find(o=>o.type==='d3e-test'&&o.num===a.num&&o.sent);
  if(!prev&&sent&&!confirm('Une fiche de test a déjà été envoyée pour l’affaire '+a.num+' (le '+fr(sent.cree.slice(0,10))+').\n\nEn faire une nouvelle ? Au bureau, elle remplacera l’ancienne.'))return;
  TST=prev?{...prev.test,_id:prev.id}:{date:today(),couplage:'',coupTxt:'',r:{},iso:{tension:'500'},ohm:{},rem:''};if(a)TST.info={num:a.num,client:a.client,famille:a.famille,marque:a.marque,modele:a.modele,sn:a.sn,puissance:a.puissance,rpm:a.rpm};else{TST.free=true;TST.info=TST.info||{}}TPH=prev?prev.photos.slice():[];
@@ -226,19 +230,19 @@ function openTest(a,item){const prev=item||(a&&OUT.find(o=>o.type==='d3e-test'&&
  <label>Photos</label><div class="ph" id="t_ph"></div><div class="row2"><button id="t_bCam" class="w">📷 Photo</button><button id="t_bGal" class="w">🖼 Galerie</button></div><input type="file" id="t_cam" accept="image/*" capture="environment" hidden><input type="file" id="t_gal" accept="image/*" multiple hidden>
  <div style="margin-top:14px"><button id="t_send" class="p w">📤 Envoyer</button></div><div class="row2" style="margin-top:8px"><button id="t_save" class="w">💾 Enregistrer pour plus tard</button><button id="t_x" class="w">Annuler</button></div>`;
  document.querySelectorAll('#tstBody .qk button').forEach(b=>{const g=b.parentNode.dataset.tg;if(g==='iso.tension')b.textContent=b.dataset.tv+' V'});
- drawPh($('t_ph'),TPH);tAl();$('tst').showModal();$('tst').scrollTop=0}
+ drawPh($('t_ph'),TPH);tAl();TST_BACK=CURV==='test'?TST_BACK:CURV;TST_OK=false;show('test')}
 function tRead(){const T=TST;if(T.free){const n=(($('t_num')||{}).value||'').trim(),a=((SNAP&&SNAP.affaires)||[]).find(x=>x.num===n);T.info=a?{num:a.num,client:a.client,famille:a.famille,marque:a.marque,modele:a.modele,sn:a.sn,puissance:a.puissance,rpm:a.rpm}:{num:n}}T.date=$('t_date').value||today();T.coupTxt=$('t_coupTxt').value.trim().toUpperCase();T.rem=$('t_rem').value.trim();document.querySelectorAll('#tstBody [data-tf]').forEach(i=>{const[g,k]=i.dataset.tf.split('.');(T[g]=T[g]||{})[k]=i.value.trim()});
  for(const g in TK){let prev='';for(const k of TK[g]){const o=T[g]=T[g]||{};if(o[k]&&!o[k+'U'])o[k+'U']=o.unit||prev||TUD[g];if(o[k])prev=o[k+'U'];const w=document.querySelector(`#tstBody [data-tw="${g}.${k}"]`);if(w){w.hidden=!o[k];w.querySelectorAll('button').forEach(b=>b.classList.toggle('on',!!o[k]&&b.dataset.tu===o[k+'U']))}}delete T[g].unit}return T}
 function tAl(){const e=testEval(tRead());[['t_a1',e.r],['t_a2',e.iso],['t_a3',e.ohm]].forEach(([id,x])=>{$(id).className='al'+(x?' '+x.c:'');$(id).textContent=x?x.t:''})}
 $('tst').addEventListener('click',e=>{const u=e.target.closest('[data-tu]');if(u){const[g,k]=u.parentNode.dataset.tw.split('.');(TST[g]=TST[g]||{})[k+'U']=u.dataset.tu;tAl();return}const b=e.target.closest('[data-tv]');if(b){const g=b.parentNode.dataset.tg,v=b.dataset.tv,T=TST;if(g==='couplage'){T.couplage=T.couplage===v?'':v;$('t_coupTxt').hidden=T.couplage!=='Autre'}else{const[a,k]=g.split('.');T[a][k]=v}b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.tv===(g==='couplage'?T.couplage:T[g.split('.')[0]][g.split('.')[1]])));tAl();return}
- const id=e.target.id;if(id==='t_bCam')$('t_cam').click();if(id==='t_bGal')$('t_gal').click();if(id==='t_x'&&confirm('Abandonner cette fiche de test ?'))$('tst').close();if(e.target.dataset.r!==undefined&&e.target.closest('#t_ph')){TPH.splice(+e.target.dataset.r,1);drawPh($('t_ph'),TPH)}
- if(id==='t_save'||id==='t_send'){const it=tStore();if(!it)return;$('tst').close();if(id==='t_send')send([it]);else{toast('Fiche de test enregistrée : à envoyer plus tard');show('out')}}});
+ const id=e.target.id;if(id==='t_bCam')$('t_cam').click();if(id==='t_bGal')$('t_gal').click();if(id==='t_x'&&confirm('Abandonner cette fiche de test ?'))tClose();if(e.target.dataset.r!==undefined&&e.target.closest('#t_ph')){TPH.splice(+e.target.dataset.r,1);drawPh($('t_ph'),TPH)}
+ if(id==='t_save'||id==='t_send'){const it=tStore();if(!it)return;if(id==='t_send'){tClose();send([it])}else{toast('Fiche de test enregistrée : à envoyer plus tard');tClose('out')}}});
 $('tst').addEventListener('input',e=>{if(e.target.closest('[data-tf]'))tAl()});
 $('bTstNew').onclick=()=>openTest(null);
 $('tst').addEventListener('change',e=>{if(e.target.id==='t_cam'||e.target.id==='t_gal')takePh(e.target,TPH,$('t_ph'))});
-function tStore(){const T=tRead(),{_id,...test}=T,I=T.info;if(!['r','iso','ohm'].some(g=>Object.entries(T[g]||{}).some(([k,v])=>k!=='unit'&&k!=='tension'&&v))&&!T.rem&&!confirm('Aucune mesure saisie. Enregistrer quand même ?'))return null;
+function tStore(quiet){const T=tRead(),{_id,...test}=T,I=T.info;if(!quiet&&!['r','iso','ohm'].some(g=>Object.entries(T[g]||{}).some(([k,v])=>k!=='unit'&&k!=='tension'&&v))&&!T.rem&&!confirm('Aucune mesure saisie. Enregistrer quand même ?'))return null;
  const o={type:'d3e-test',num:I.num,test,photos:TPH.slice(),label:['Test moteur '+(I.num||'(affaire à choisir)'),I.client,[I.famille,I.marque].filter(Boolean).join(' '),'test du '+fr(T.date)].filter(Boolean).join(' · ')+(TPH.length?' · '+TPH.length+' photo(s)':'')};
- if(_id){const x=OUT.find(y=>y.id===_id);if(x){Object.assign(x,o,{cree:new Date().toISOString()});LS.set('d3e_out',OUT);drawOut();return x}}return addOut(o)}
+ if(_id){const x=OUT.find(y=>y.id===_id);if(x){Object.assign(x,o,{cree:new Date().toISOString()});LS.set('d3e_out',OUT);drawOut();return x}}const it=addOut(o);if(it)TST._id=it.id;return it}
 $('bOD').onclick=()=>$('fOD').click();
 $('fOD').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(loadSnap(await f.text(),true,f.name)){LS.set('d3e_impAt',new Date().toISOString());oShow();toast('✔ Données mises à jour : '+((SNAP.affaires||[]).length)+' affaires en cours')}else alert('Import impossible : '+(loadSnap.err||'ce fichier n’est pas d3e_mobile.json.')+'\n\n(Si le fichier est grisé : ⚙ Réglages → Importer le fichier.)')};
 if(SNAP)LS.set('d3e_snap',SNAP);init();
