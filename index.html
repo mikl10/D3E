@@ -29,7 +29,7 @@ dialog{width:100%;max-width:600px;max-height:94vh;border:0;border-radius:16px 16
 <input id="lq" type="search" placeholder="Rechercher : client, n°, matériel, n° de série, note…"><div class="chips" id="lchips"></div><div id="llist"></div></main>
 <dialog id="tst"><div id="tstBody"></div></dialog>
 <dialog id="det"><div id="detBody"></div><button id="detX" class="w" style="margin-top:10px">Fermer</button></dialog>
-<main id="v_new" hidden><h2>➕ Nouvelle affaire</h2><div id="noSnap" class="info" hidden>Pas encore de listes de suggestions : elles arrivent avec la synchronisation Office 365 (onglet 📋 En cours), ou importez le fichier envoyé par le bureau dans ⚙ Réglages.</div><div class="hint">Un seul bouton pour l’envoyer par mail ; un historique des envois reste sur le téléphone. Le numéro d’affaire est attribué à l’import au bureau.</div>
+<main id="v_new" hidden><h2>➕ Nouvelle affaire</h2><div id="noSnap" class="info" hidden>Pas encore de listes de suggestions : touchez « 📂 Mettre à jour depuis OneDrive » dans l’onglet 📋 En cours.</div><div class="hint">Un seul bouton pour l’envoyer par mail ; un historique des envois reste sur le téléphone. Le numéro d’affaire est attribué à l’import au bureau.</div>
 <div id="frm"></div>
 <label>Photos</label><div class="ph" id="ph"></div>
 <div class="row2"><button id="bCam" class="w">📷 Prendre une photo</button><button id="bGal" class="w">🖼 Galerie</button></div>
@@ -41,6 +41,7 @@ dialog{width:100%;max-width:600px;max-height:94vh;border:0;border-radius:16px 16
 
 <main id="v_tools" hidden><h2>🧰 Outils</h2><button id="bTstNew" class="p w">🧪 Nouvelle fiche de test moteur</button><div class="hint" style="margin-top:6px">Pour une affaire qui n’est pas encore créée (ou pas dans « En cours ») : au bureau, à l’import, on choisit l’affaire à laquelle la rattacher. Pour une affaire en cours, vous pouvez aussi passer par 📋 En cours → l’affaire.</div></main>
 <main id="v_set" hidden><h2>⚙ Réglages</h2>
+<h3>Version de la page</h3><div class="row2" style="align-items:center"><span class="hint" id="appV"></span><button id="bReload" class="w">🔄 Recharger la page</button></div>
 <h3>Adresse de cette page</h3><div class="card" style="word-break:break-all"><a id="pgUrl" href="#" style="color:var(--cy);font-weight:600"></a></div><button id="bShareUrl" class="p w">📤 Partager le lien</button><div class="hint">Pour un collègue : ouvrir le lien dans Safari, puis Partager → « Sur l’écran d’accueil ».</div>
 <label>Adresse e-mail de réception des saisies</label><input id="sMail" type="email" placeholder="prenom.nom@entreprise.fr">
 <label>Votre nom (facultatif, indiqué dans les saisies)</label><input id="sNom" placeholder="ex. J. Martin">
@@ -152,9 +153,19 @@ function mark(items){items.forEach(o=>{o.sent=true;o.nph=o.photos.length;o.photo
 // ---- réglages ----
 function memInfo(){let n=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=k.length+localStorage.getItem(k).length}}catch{}return Math.round(n*2/1024)}
 // adresse de la page (sans paramètres) et partage du lien
+// ===== Mise à jour de la page : l'icône de l'écran d'accueil garde parfois une ancienne version en mémoire =====
+// APP_V change à chaque publication ; la page relit sa propre adresse sur internet (sans cache) et propose de se recharger si la version a changé
+const APP_V='2026-12-12a';
+function reloadFresh(){location.replace(PG_URL+'?v='+Date.now())}
+async function chkUpd(){if(!/^https?:/.test(location.href)||!navigator.onLine||Date.now()-(chkUpd.at||0)<60000)return;chkUpd.at=Date.now();
+ try{const t=await(await fetch(PG_URL+'?chk='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const APP_V='([^']+)'/);if(!m||m[1]===APP_V)return;
+  let b=$('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.style.cssText='position:fixed;left:10px;right:10px;bottom:84px;z-index:50;background:var(--c);color:var(--t);border:2px solid var(--cy);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 16px #0005';document.body.append(b)}
+  b.innerHTML='<span style="flex:1">🔄 Une nouvelle version de la page est disponible.</span><button class="p" id="bUpd" style="width:auto">Mettre à jour</button>';$('bUpd').onclick=()=>{if(CURV==='new'&&($('n_client')||{}).value&&!confirm('La saisie en cours (non enregistrée) sera perdue. Mettre à jour quand même ?'))return;reloadFresh()}}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)chkUpd()});setTimeout(chkUpd,2500);
 const PG_URL=(()=>{const u=location.href.split(/[?#]/)[0];return /^https?:/.test(u)?u.replace(/index\.html$/,''):'https://mikl10.github.io/D3E-mobile/'})(),PG_TXT='D3E Mobile – saisie des réparations : ouvrez ce lien dans Safari, puis Partager → « Sur l’écran d’accueil ».';
+$('bReload').onclick=reloadFresh;
 $('bShareUrl').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'D3E Mobile',text:PG_TXT,url:PG_URL});return}}catch(e){if(e&&e.name==='AbortError')return}try{await navigator.clipboard.writeText(PG_URL);toast('📋 Lien copié')}catch{prompt('Copiez le lien :',PG_URL)}};
-function drawSet(){$('pgUrl').textContent=PG_URL;$('pgUrl').href=PG_URL;$('memSt').innerHTML='Occupé : <b>'+memInfo()+' Ko</b> sur environ 5 000 Ko disponibles ('+OUT.filter(o=>o.sent).length+' envoi(s) dans l’historique, texte seulement). <br>Sur iPhone, Safari peut effacer les données d’un site peu utilisé : <b>ajoutez la page à l’écran d’accueil</b> (Partager → Sur l’écran d’accueil) pour les garder.';$('sMail').value=SET.mail||(SNAP&&SNAP.settings&&SNAP.settings.mailTo)||'';$('sNom').value=SET.nom||'';$('snapSt').textContent=SNAP?'Listes du '+fr(SNAP.date)+' : '+((SNAP.listes||{}).clients||[]).length+' clients, '+((SNAP.listes||{}).familles||[]).length+' familles, '+((SNAP.listes||{}).marques||[]).length+' marques, '+((SNAP.listes||{}).fournisseurs||[]).length+' fournisseurs.':'Aucune liste importée : la saisie reste possible, sans suggestions.'}
+function drawSet(){$('appV').textContent='Version du '+APP_V.slice(8,10)+'/'+APP_V.slice(5,7)+'/'+APP_V.slice(0,4)+(APP_V.length>10?' ('+APP_V.slice(10)+')':'');$('pgUrl').textContent=PG_URL;$('pgUrl').href=PG_URL;$('memSt').innerHTML='Occupé : <b>'+memInfo()+' Ko</b> sur environ 5 000 Ko disponibles ('+OUT.filter(o=>o.sent).length+' envoi(s) dans l’historique, texte seulement). <br>Sur iPhone, Safari peut effacer les données d’un site peu utilisé : <b>ajoutez la page à l’écran d’accueil</b> (Partager → Sur l’écran d’accueil) pour les garder.';$('sMail').value=SET.mail||(SNAP&&SNAP.settings&&SNAP.settings.mailTo)||'';$('sNom').value=SET.nom||'';$('snapSt').textContent=SNAP?'Listes du '+fr(SNAP.date)+' : '+((SNAP.listes||{}).clients||[]).length+' clients, '+((SNAP.listes||{}).familles||[]).length+' familles, '+((SNAP.listes||{}).marques||[]).length+' marques, '+((SNAP.listes||{}).fournisseurs||[]).length+' fournisseurs.':'Aucune liste importée : la saisie reste possible, sans suggestions.'}
 $('sMail').onchange=$('sNom').onchange=()=>{SET={...SET,mail:$('sMail').value.trim(),nom:$('sNom').value.trim()};LS.set('d3e_set',SET)};
 function loadSnap(txt,quiet,name){loadSnap.err='';try{const t=String(txt||'').replace(/^\uFEFF/,'').trim(),nm=name?' « '+name+' »':'';
  if(!t)throw Error('le fichier'+nm+' est vide (pas encore téléchargé depuis OneDrive ?). Ouvrez-le une fois dans l’app Fichiers ou OneDrive pour qu’il se télécharge, puis recommencez.');
@@ -231,5 +242,5 @@ function tStore(){const T=tRead(),{_id,...test}=T,I=T.info;if(!['r','iso','ohm']
 $('bOD').onclick=()=>$('fOD').click();
 $('fOD').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(loadSnap(await f.text(),true,f.name)){LS.set('d3e_impAt',new Date().toISOString());oShow();toast('✔ Données mises à jour : '+((SNAP.affaires||[]).length)+' affaires en cours')}else alert('Import impossible : '+(loadSnap.err||'ce fichier n’est pas d3e_mobile.json.')+'\n\n(Si le fichier est grisé : ⚙ Réglages → Importer le fichier.)')};
 if(SNAP)LS.set('d3e_snap',SNAP);init();
-{if(/[?&](code|error)=/.test(location.search)||/cfg=/.test(location.hash))history.replaceState(null,'',location.pathname);const v=LS.get('d3e_view','');show(v||(SNAP&&SNAP.affaires?'list':'new'))}
+{if(/[?&](code|error|v)=/.test(location.search)||/cfg=/.test(location.hash))history.replaceState(null,'',location.pathname);const v=LS.get('d3e_view','');show(v||(SNAP&&SNAP.affaires?'list':'new'))}
 </script></body></html>
